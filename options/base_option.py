@@ -38,7 +38,7 @@ class BaseOptions():
         else:
             self.opt = self.parser.parse_args()
         
-        if not is_eval:
+        if not is_eval and not self.opt.is_continue:
             import datetime
             date = datetime.datetime.now().strftime("%Y-%m-%d-%H-%M-%S")
             self.opt.name = f'{date}_{self.opt.name}'

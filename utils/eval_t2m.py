@@ -8,6 +8,7 @@ from utils.metrics import *
 import torch.nn.functional as F
 # import visualization.plot_3d_global as plot_3d
 from utils.motion_process import recover_from_ric
+from utils.eval_trans import *
 from models.mask_transformer.tools import lengths_to_mask
 
 #
@@ -38,9 +39,12 @@ def evaluation_vqvae(out_dir, val_loader, net, writer, ep, best_fid, best_div, b
     for batch in val_loader:
         # print(len(batch))
         word_embeddings, pos_one_hots, caption, sent_len, motion, m_length, token = batch
+        textencoder, motionencoder = eval_wrapper
 
-        motion = motion.cuda()
-        et, em = eval_wrapper.get_co_embeddings(word_embeddings, pos_one_hots, sent_len, motion, m_length)
+        motion = motion.float().cuda()
+        m_length = m_length.cuda()
+        # et, em = eval_wrapper.get_co_embeddings(word_embeddings, pos_one_hots, sent_len, motion, m_length)
+        et, em = textencoder(caption).loc, motionencoder(motion, m_length).loc
         bs, seq = motion.shape[0], motion.shape[1]
 
         # num_joints = 21 if motion.shape[-1] == 251 else 22
@@ -49,8 +53,8 @@ def evaluation_vqvae(out_dir, val_loader, net, writer, ep, best_fid, best_div, b
 
         pred_pose_eval, loss_commit, perplexity = net(motion)
 
-        et_pred, em_pred = eval_wrapper.get_co_embeddings(word_embeddings, pos_one_hots, sent_len, pred_pose_eval,
-                                                          m_length)
+        # et_pred, em_pred = eval_wrapper.get_co_embeddings(word_embeddings, pos_one_hots, sent_len, pred_pose_eval,m_length)
+        et_pred, em_pred = textencoder(caption).loc, motionencoder(pred_pose_eval, m_length).loc
 
         motion_pred_list.append(em_pred)
         motion_annotation_list.append(em)
@@ -143,6 +147,7 @@ def evaluation_vqvae(out_dir, val_loader, net, writer, ep, best_fid, best_div, b
 @torch.no_grad()
 def evaluation_vqvae_plus_mpjpe(val_loader, net, repeat_id, eval_wrapper, num_joint):
     net.eval()
+    textencoder, motionencoder = eval_wrapper
 
     motion_annotation_list = []
     motion_pred_list = []
@@ -159,8 +164,10 @@ def evaluation_vqvae_plus_mpjpe(val_loader, net, repeat_id, eval_wrapper, num_jo
         # print(len(batch))
         word_embeddings, pos_one_hots, caption, sent_len, motion, m_length, token = batch
 
-        motion = motion.cuda()
-        et, em = eval_wrapper.get_co_embeddings(word_embeddings, pos_one_hots, sent_len, motion, m_length)
+        motion = motion.float().cuda()
+        m_length = m_length.cuda()
+        # et, em = eval_wrapper.get_co_embeddings(word_embeddings, pos_one_hots, sent_len, motion, m_length)
+        et, em = textencoder(caption).loc, motionencoder(motion, m_length).loc
         bs, seq = motion.shape[0], motion.shape[1]
 
         # num_joints = 21 if motion.shape[-1] == 251 else 22
@@ -171,14 +178,21 @@ def evaluation_vqvae_plus_mpjpe(val_loader, net, repeat_id, eval_wrapper, num_jo
         # all_indices,_  = net.encode(motion)
         # pred_pose_eval = net.forward_decoder(all_indices[..., :1])
 
-        et_pred, em_pred = eval_wrapper.get_co_embeddings(word_embeddings, pos_one_hots, sent_len, pred_pose_eval,
-                                                          m_length)
+        # et_pred, em_pred = eval_wrapper.get_co_embeddings(word_embeddings, pos_one_hots, sent_len, pred_pose_eval, m_length)
+        et_pred, em_pred = textencoder(caption).loc, motionencoder(pred_pose_eval, m_length).loc
 
         bgt = val_loader.dataset.inv_transform(motion.detach().cpu().numpy())
         bpred = val_loader.dataset.inv_transform(pred_pose_eval.detach().cpu().numpy())
         for i in range(bs):
-            gt = recover_from_ric(torch.from_numpy(bgt[i, :m_length[i]]).float(), num_joint)
-            pred = recover_from_ric(torch.from_numpy(bpred[i, :m_length[i]]).float(), num_joint)
+            # gt = recover_from_ric(torch.from_numpy(bgt[i, :m_length[i]]).float(), num_joint)
+            # pred = recover_from_ric(torch.from_numpy(bpred[i, :m_length[i]]).float(), num_joint)
+            gt_85 = rotations272_to_smpl(bgt[i, :m_length[i]], num_joint)
+            gt_322 = smpl85_2_smpl322(gt_85)
+            _, gt, _, _= process_smplx_data(gt_322, norm_global_orient=False, transform=False)
+
+            pred_85 = rotations272_to_smpl(bpred[i, :m_length[i]], num_joint)
+            pred_322 = smpl85_2_smpl322(pred_85)
+            _, pred, _, _= process_smplx_data(pred_322, norm_global_orient=False, transform=False)
 
             mpjpe += torch.sum(calculate_mpjpe(gt, pred))
             # print(calculate_mpjpe(gt, pred).shape, gt.shape, pred.shape)
@@ -422,6 +436,7 @@ def evaluation_mask_transformer(out_dir, val_loader, trans, vq_model, writer, ep
 
     trans.eval()
     vq_model.eval()
+    textencoder, motionencoder = eval_wrapper
 
     motion_annotation_list = []
     motion_pred_list = []
@@ -450,7 +465,7 @@ def evaluation_mask_transformer(out_dir, val_loader, trans, vq_model, writer, ep
         # num_joints = 21 if pose.shape[-1] == 251 else 22
 
         # (b, seqlen)
-        mids = trans.generate(clip_text, m_length//4, time_steps, cond_scale, temperature=1)
+        mids, pred_len = trans.generate(clip_text, m_length//4, time_steps, cond_scale, temperature=1)
         # for quick fix bug of old run that didn't predict end token
         # q = (mids == trans.end_id)
         # mids[q] = 0
@@ -467,13 +482,16 @@ def evaluation_mask_transformer(out_dir, val_loader, trans, vq_model, writer, ep
         
         #pred_motions_mask = lengths_to_mask(pred_len, 196).unsqueeze(-1) #(b, n, 1)
         pred_motions = vq_model.forward_decoder(mids) #* pred_motions_mask
-
-        et_pred, em_pred = eval_wrapper.get_co_embeddings(word_embeddings, pos_one_hots, sent_len, pred_motions.clone(),
-                                                          pred_len)
+        # Use actual decoded sequence length from pred_motions since decoder outputs fixed length
+        pred_motions_length = torch.full((bs,), pred_motions.shape[1], device=pred_motions.device)
+        # et_pred, em_pred = eval_wrapper.get_co_embeddings(word_embeddings, pos_one_hots, sent_len, pred_motions.clone(), pred_len)
+        et_pred, em_pred = textencoder(clip_text).loc, motionencoder(pred_motions, pred_motions_length).loc
 
         pose = pose.cuda().float()
+        pose_length = torch.full((bs,), pose.shape[1], device=pose.device)
 
-        et, em = eval_wrapper.get_co_embeddings(word_embeddings, pos_one_hots, sent_len, pose, m_length)
+        # et, em = eval_wrapper.get_co_embeddings(word_embeddings, pos_one_hots, sent_len, pose, m_length)
+        et, em = textencoder(clip_text).loc, motionencoder(pose, pose_length).loc
         motion_annotation_list.append(em)
         motion_pred_list.append(em_pred)
 
@@ -581,7 +599,7 @@ def evaluation_res_transformer(out_dir, val_loader, trans, vq_model, writer, ep,
 
     trans.eval()
     vq_model.eval()
-
+    textencoder, motionencoder = eval_wrapper
     motion_annotation_list = []
     motion_pred_list = []
     R_precision_real = 0
@@ -608,21 +626,23 @@ def evaluation_res_transformer(out_dir, val_loader, trans, vq_model, writer, ep,
         if ep == 0:
             pred_ids = code_indices[..., 0:1]
         else:
-            mids = t2m_transformer.generate(clip_text, m_length // 4, timesteps=3, cond_scale=4,
-                                      temperature=temperature)
-            mids, pred_len = t2m_transformer.pad_when_end(mids)
-            pred_ids = trans.generate(mids, clip_text, m_length//4,
+            # print(m_length, )
+            # mids, pred_len = t2m_transformer.generate(clip_text, m_length // 4, timesteps=3, cond_scale=4,
+                                    #   temperature=temperature)
+            # mids, pred_len = t2m_transformer.pad_when_end(mids)
+            pred_ids = trans.generate(code_indices[..., 0], clip_text, m_length//4,
                                       temperature=temperature, cond_scale=cond_scale)
             # pred_codes = trans(code_indices[..., 0], clip_text, m_length//4, force_mask=force_mask)
 
         pred_motions = vq_model.forward_decoder(pred_ids)
-
-        et_pred, em_pred = eval_wrapper.get_co_embeddings(word_embeddings, pos_one_hots, sent_len, pred_motions.clone(),
-                                                          m_length)
+        pred_motions_length = torch.full((bs,), pred_motions.shape[1], device=pred_motions.device)
+        # et_pred, em_pred = eval_wrapper.get_co_embeddings(word_embeddings, pos_one_hots, sent_len, pred_motions.clone(), m_length)
+        et_pred, em_pred = textencoder(clip_text).loc, motionencoder(pred_motions, pred_motions_length).loc
 
         pose = pose.cuda().float()
-
-        et, em = eval_wrapper.get_co_embeddings(word_embeddings, pos_one_hots, sent_len, pose, m_length)
+        pose_length = torch.full((bs,), pose.shape[1], device=pose.device)
+        et, em = textencoder(clip_text).loc, motionencoder(pose, pose_length).loc
+        # et, em = eval_wrapper.get_co_embeddings(word_embeddings, pos_one_hots, sent_len, pose, m_length)
         motion_annotation_list.append(em)
         motion_pred_list.append(em_pred)
 
@@ -922,6 +942,7 @@ def evaluation_mask_transformer_test_plus_res(val_loader, vq_model, res_model, t
     trans.eval()
     vq_model.eval()
     res_model.eval()
+    textencoder, motionencoder = eval_wrapper
 
     motion_annotation_list = []
     motion_pred_list = []
@@ -937,7 +958,7 @@ def evaluation_mask_transformer_test_plus_res(val_loader, vq_model, res_model, t
     edit_task = None # inpainting, outpainting, prefix, suffix
     force_mask = False
     # If true need to add this to trans.generate&res_model.generate "force_mask=force_mask" (dont forget there are 2 places in if else)
-    res_cond_scale = 6
+    res_cond_scale = 5
 
     
     if force_mask or (not cal_mm):
@@ -957,7 +978,7 @@ def evaluation_mask_transformer_test_plus_res(val_loader, vq_model, res_model, t
         num_classes = 200 // unit_length
         estimator = MotionLenEstimatorBiGRU(dim_word, dim_pos_ohot, 512, num_classes)
 
-        cp = '/home/epinyoan/git/momask-codes/checkpoints/t2m/length_est_bigru/model/latest.tar'
+        cp = '/data/music2dance/checkpoints/t2m/length_estimator/model/finest.tar'
         checkpoints = torch.load(cp, map_location='cpu')
         estimator.load_state_dict(checkpoints['estimator'], strict=True)
         estimator.cuda()
@@ -1057,9 +1078,9 @@ def evaluation_mask_transformer_test_plus_res(val_loader, vq_model, res_model, t
 
                 # pred_motions = vq_model.decoder(codes)
                 # pred_motions = vq_model.forward_decoder(mids)
-
-                et_pred, em_pred = eval_wrapper.get_co_embeddings(word_embeddings, pos_one_hots, sent_len, pred_motions.clone(),
-                                                                  pred_len)
+                pred_motions_length = torch.full((bs,), pred_motions.shape[1], device=pred_motions.device)
+                # et_pred, em_pred = eval_wrapper.get_co_embeddings(word_embeddings, pos_one_hots, sent_len, pred_motions.clone(), pred_motions_length)
+                et_pred, em_pred = textencoder(clip_text).loc, motionencoder(pred_motions, pred_motions_length).loc
                 # em_pred = em_pred.unsqueeze(1)  #(bs, 1, d)
                 motion_multimodality_batch.append(em_pred.unsqueeze(1))
             motion_multimodality_batch = torch.cat(motion_multimodality_batch, dim=1) #(bs, 30, d)
@@ -1090,13 +1111,14 @@ def evaluation_mask_transformer_test_plus_res(val_loader, vq_model, res_model, t
             #pred_motions_mask = lengths_to_mask(pred_len, 196).unsqueeze(-1) #(b, n, 1)
             pred_motions = vq_model.forward_decoder(pred_ids) #* pred_motions_mask
 
-            et_pred, em_pred = eval_wrapper.get_co_embeddings(word_embeddings, pos_one_hots, sent_len,
-                                                              pred_motions.clone(),
-                                                              pred_len)
+            pred_motions_length = torch.full((bs,), pred_motions.shape[1], device=pred_motions.device)
+            # et_pred, em_pred = eval_wrapper.get_co_embeddings(word_embeddings, pos_one_hots, sent_len, pred_motions.clone(), pred_motions_length)
+            et_pred, em_pred = textencoder(clip_text).loc, motionencoder(pred_motions, pred_motions_length).loc
 
         pose = pose.cuda().float()
-
-        et, em = eval_wrapper.get_co_embeddings(word_embeddings, pos_one_hots, sent_len, pose, input_len)
+        pose_length = torch.full((bs,), pose.shape[1], device=pose.device)
+        # et, em = eval_wrapper.get_co_embeddings(word_embeddings, pos_one_hots, sent_len, pose, input_len)
+        et, em = textencoder(clip_text).loc, motionencoder(pose, pose_length).loc
         motion_annotation_list.append(em)
         motion_pred_list.append(em_pred)
 

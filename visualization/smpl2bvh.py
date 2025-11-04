@@ -192,8 +192,6 @@ def smpl2bvh(model_path:str, poses:str, output:str, mirror:bool,
         bvh.save(output_mirror, bvh_data)
 
 
-def joints2bvh()
-
 if __name__ == "__main__":
     args = parse_args()
     

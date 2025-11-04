@@ -2,7 +2,7 @@
 checkpoints
 editing
 generation
-
+dataset
 
 # dataset
 body_models
@@ -11,3 +11,5 @@ __pycache__
 log
 dataset/HumanML3D
 dataset/KIT-ML
+study/motion_test.ipynb
+study/bvh2smpl.ipynb

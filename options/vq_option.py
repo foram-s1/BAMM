@@ -8,7 +8,7 @@ def arg_parse(is_train=False):
     parser = argparse.ArgumentParser(formatter_class=argparse.ArgumentDefaultsHelpFormatter)
 
     ## dataloader
-    parser.add_argument('--dataset_name', type=str, default='humanml3d', help='dataset directory')
+    parser.add_argument('--dataset_name', type=str, default='t2m', help='dataset directory')
     parser.add_argument('--batch_size', default=256, type=int, help='batch size')
     parser.add_argument('--window_size', type=int, default=64, help='training motion length')
     parser.add_argument("--gpu_id", type=int, default=0, help='GPU id')
@@ -69,9 +69,9 @@ def arg_parse(is_train=False):
 
     opt = parser.parse_args()
     torch.cuda.set_device(opt.gpu_id)
-
-    date = datetime.datetime.now().strftime("%Y-%m-%d-%H-%M-%S")
-    opt.name = f'{date}_{opt.name}'
+    if is_train:
+        date = datetime.datetime.now().strftime("%Y-%m-%d-%H-%M-%S")
+        opt.name = f'{date}_{opt.name}'
     opt.log_dir = pjoin('./log/vq/', opt.dataset_name, opt.name)
     opt.save_root = opt.log_dir
 

@@ -10,6 +10,7 @@ from options.eval_option import EvalT2MOptions
 from utils.get_opt import get_opt
 from motion_loaders.dataset_motion_loader import get_dataset_motion_loader
 from models.t2m_eval_wrapper import EvaluatorModelWrapper
+from ms_evaluators import load_evaluator
 
 import utils.eval_t2m as eval_t2m
 from utils.fixseed import fixseed
@@ -93,7 +94,7 @@ if __name__ == '__main__':
     opt.device = torch.device("cpu" if opt.gpu_id == -1 else "cuda:" + str(opt.gpu_id))
     torch.autograd.set_detect_anomaly(True)
 
-    dim_pose = 251 if opt.dataset_name == 'kit' else 263
+    dim_pose = 251 if opt.dataset_name == 'kit' else 272
 
     # out_dir = pjoin(opt.check)
     root_dir = pjoin(opt.checkpoints_dir, opt.dataset_name, opt.name)
@@ -117,7 +118,7 @@ if __name__ == '__main__':
     model_opt.num_quantizers = vq_opt.num_quantizers
     model_opt.code_dim = vq_opt.code_dim
 
-    res_opt_path = pjoin('checkpoints', opt.dataset_name, opt.res_name, 'opt.txt')
+    res_opt_path = pjoin('./log/t2m', opt.dataset_name, opt.res_name, 'opt.txt')
     # res_opt_path = pjoin('log/res', opt.dataset_name, opt.res_name, 'opt.txt')
     res_opt = get_opt(res_opt_path, device=opt.device)
     res_model = load_res_model(res_opt)
@@ -127,8 +128,9 @@ if __name__ == '__main__':
     dataset_opt_path = 'checkpoints/kit/Comp_v6_KLD005/opt.txt' if opt.dataset_name == 'kit' \
         else 'checkpoints/t2m/Comp_v6_KLD005/opt.txt'
 
-    wrapper_opt = get_opt(dataset_opt_path, torch.device('cuda'))
-    eval_wrapper = EvaluatorModelWrapper(wrapper_opt)
+    # wrapper_opt = get_opt(dataset_opt_path, torch.device('cuda'))
+    # eval_wrapper = EvaluatorModelWrapper(wrapper_opt)
+    eval_wrapper = load_evaluator(opt.device)
 
     ##### ---- Dataloader ---- #####
     opt.nb_joints = 21 if opt.dataset_name == 'kit' else 22
@@ -157,7 +159,7 @@ if __name__ == '__main__':
         matching = []
         mm = []
 
-        repeat_time = 20
+        repeat_time = 5
         for i in range(repeat_time):
             with torch.no_grad():
                 best_fid, best_div, Rprecision, best_matching, best_mm, msg = \

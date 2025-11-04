@@ -56,11 +56,11 @@ def get_opt(opt_path, device, **kwargs):
     opt.meta_dir = pjoin(opt.save_root, 'meta')
 
     if opt.dataset_name == 't2m':
-        opt.data_root = './dataset/HumanML3D/'
-        opt.motion_dir = pjoin(opt.data_root, 'new_joint_vecs')
-        opt.text_dir = pjoin(opt.data_root, 'texts')
+        opt.data_root = '/data/music2dance/dataset/aist_fd_ml3d_277/'
+        opt.motion_dir = pjoin(opt.data_root, 'Representation_272')
+        opt.text_dir = pjoin(opt.data_root, 'texts_272_h3d')
         opt.joints_num = 22
-        opt.dim_pose = 263
+        opt.dim_pose = 272
         opt.max_motion_length = 196
         opt.max_motion_frame = 196
         opt.max_motion_token = 55

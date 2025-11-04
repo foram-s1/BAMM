@@ -16,6 +16,7 @@ from utils.motion_process import recover_from_ric
 from utils.get_opt import get_opt
 from utils.fixseed import fixseed
 from utils.paramUtil import t2m_kinematic_chain, kit_kinematic_chain
+from ms_evaluators import load_evaluator
 
 from data.t2m_dataset import Text2MotionDataset
 from motion_loaders.dataset_motion_loader import get_dataset_motion_loader
@@ -100,11 +101,11 @@ if __name__ == '__main__':
     os.makedirs(opt.log_dir, exist_ok=True)
 
     if opt.dataset_name == 't2m':
-        opt.data_root = './dataset/HumanML3D'
-        opt.motion_dir = pjoin(opt.data_root, 'new_joint_vecs')
+        opt.data_root = '/data/music2dance/dataset/aist_fd_ml3d_277/'
+        opt.motion_dir = pjoin(opt.data_root, 'Representation_272')
         opt.joints_num = 22
         opt.max_motion_len = 55
-        dim_pose = 263
+        dim_pose = 272
         radius = 4
         fps = 20
         kinematic_chain = t2m_kinematic_chain
@@ -124,7 +125,7 @@ if __name__ == '__main__':
     else:
         raise KeyError('Dataset Does Not Exist')
 
-    opt.text_dir = pjoin(opt.data_root, 'texts')
+    opt.text_dir = pjoin(opt.data_root, 'texts_272_h3d')
 
     vq_model, vq_opt = load_vq_model()
 
@@ -176,8 +177,8 @@ if __name__ == '__main__':
     mean = np.load(pjoin('./log/vq', opt.dataset_name, opt.vq_name, 'meta', 'mean.npy'))
     std = np.load(pjoin('./log/vq', opt.dataset_name, opt.vq_name, 'meta', 'std.npy'))
 
-    train_split_file = pjoin(opt.data_root, 'train.txt')
-    val_split_file = pjoin(opt.data_root, 'val.txt')
+    train_split_file = pjoin(opt.data_root, 'ml3d_train.txt')
+    val_split_file = pjoin(opt.data_root, 'ml3d_val.txt')
 
     train_dataset = Text2MotionDataset(opt, mean, std, train_split_file)
     val_dataset = Text2MotionDataset(opt, mean, std, val_split_file)
@@ -185,23 +186,24 @@ if __name__ == '__main__':
     train_loader = DataLoader(train_dataset, batch_size=opt.batch_size, num_workers=4, shuffle=True, drop_last=True)
     val_loader = DataLoader(val_dataset, batch_size=opt.batch_size, num_workers=4, shuffle=True, drop_last=True)
 
-    eval_val_loader, _ = get_dataset_motion_loader(dataset_opt_path, 32, 'val', device=opt.device)
+    eval_val_loader, _ = get_dataset_motion_loader(dataset_opt_path, 32, 'ml3d_test', device=opt.device)
 
-    wrapper_opt = get_opt(dataset_opt_path, torch.device('cuda'))
-    eval_wrapper = EvaluatorModelWrapper(wrapper_opt)
+    # wrapper_opt = get_opt(dataset_opt_path, torch.device('cuda'))
+    # eval_wrapper = EvaluatorModelWrapper(wrapper_opt)
+    eval_wrapper = load_evaluator(opt.device)
 
     trainer = ResidualTransformerTrainer(opt, res_transformer, vq_model)
 
     ### Add t2m_transformer ###
-    root_dir = pjoin('./log/t2m', opt.dataset_name, opt.trans)
-    model_opt_path = pjoin(root_dir, 'opt.txt')
-    model_opt = get_opt(model_opt_path, device=opt.device)
-    model_opt.num_tokens = vq_opt.nb_code
-    model_opt.num_quantizers = vq_opt.num_quantizers
-    model_opt.code_dim = vq_opt.code_dim
-    t2m_transformer = load_trans_model(model_opt, 'net_best_fid.tar')
-    t2m_transformer.eval()
-    t2m_transformer.to(opt.device)
+    # root_dir = pjoin('./log/t2m', opt.dataset_name, opt.trans)
+    # model_opt_path = pjoin(root_dir, 'opt.txt')
+    # model_opt = get_opt(model_opt_path, device=opt.device)
+    # model_opt.num_tokens = vq_opt.nb_code
+    # model_opt.num_quantizers = vq_opt.num_quantizers
+    # model_opt.code_dim = vq_opt.code_dim
+    # t2m_transformer = load_trans_model(model_opt, 'net_best_fid.tar')
+    # t2m_transformer.eval()
+    # t2m_transformer.to(opt.device)
     ###############################
 
-    trainer.train(train_loader, val_loader, eval_val_loader, eval_wrapper=eval_wrapper, plot_eval=plot_t2m, t2m_transformer=t2m_transformer)
+    trainer.train(train_loader, val_loader, eval_val_loader, eval_wrapper=eval_wrapper, plot_eval=plot_t2m, t2m_transformer=None)

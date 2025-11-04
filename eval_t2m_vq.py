@@ -1,7 +1,8 @@
 import sys
 import os
 from os.path import join as pjoin
-
+import sys
+sys.path.insert(0, 'Evaluator_272') 
 import torch
 from models.vq.model import RVQVAE
 from options.vq_option import arg_parse
@@ -13,6 +14,41 @@ import warnings
 warnings.filterwarnings('ignore')
 import numpy as np
 from utils.word_vectorizer import WordVectorizer
+from Evaluator_272.mld.models.architectures.temos.textencoder.distillbert_actor import DistilbertActorAgnosticEncoder
+from Evaluator_272.mld.models.architectures.temos.motionencoder.actor import ActorAgnosticEncoder
+
+def load_evaluator(comp_device):
+    modelpath = 'distilbert-base-uncased'
+
+    textencoder = DistilbertActorAgnosticEncoder(modelpath, num_layers=4, latent_dim=256)
+    motionencoder = ActorAgnosticEncoder(nfeats=272, vae = True, num_layers=4, max_len=196)
+
+    ckpt_path = './checkpoints/t2m/motion_streamer_272/model/epoch=99.ckpt'
+    print(f'Loading evaluator checkpoint from {ckpt_path}')
+    ckpt = torch.load(ckpt_path)
+    # load textencoder
+    textencoder_ckpt = {}
+    for k, v in ckpt['state_dict'].items():
+        if k.split(".")[0] == "textencoder":
+            name = k.replace("textencoder.", "")
+            textencoder_ckpt[name] = v
+    textencoder.load_state_dict(textencoder_ckpt, strict=True)
+    textencoder.eval()
+    textencoder.to(comp_device)
+
+    # load motionencoder
+    motionencoder_ckpt = {}
+    for k, v in ckpt['state_dict'].items():
+        if k.split(".")[0] == "motionencoder":
+            name = k.replace("motionencoder.", "")
+            motionencoder_ckpt[name] = v
+    motionencoder.load_state_dict(motionencoder_ckpt, strict=True)
+    motionencoder.eval()
+    motionencoder.to(comp_device)
+    #--------------------------------
+
+    evaluator = [textencoder, motionencoder]
+    return evaluator
 
 def load_vq_model(vq_opt, which_epoch):
     # opt_path = pjoin(opt.checkpoints_dir, opt.dataset_name, opt.vq_name, 'opt.txt')
@@ -50,14 +86,15 @@ if __name__ == "__main__":
     dataset_opt_path = 'checkpoints/kit/Comp_v6_KLD005/opt.txt' if args.dataset_name == 'kit' \
                                                         else 'checkpoints/t2m/Comp_v6_KLD005/opt.txt'
 
-    wrapper_opt = get_opt(dataset_opt_path, torch.device('cuda'))
-    eval_wrapper = EvaluatorModelWrapper(wrapper_opt)
+    # wrapper_opt = get_opt(dataset_opt_path, torch.device('cuda'))
+    # eval_wrapper = EvaluatorModelWrapper(wrapper_opt)
+    eval_wrapper = load_evaluator(args.device)
 
     ##### ---- Dataloader ---- #####
     args.nb_joints = 21 if args.dataset_name == 'kit' else 22
-    dim_pose = 251 if args.dataset_name == 'kit' else 263
+    dim_pose = 251 if args.dataset_name == 'kit' else 272
 
-    eval_val_loader, _ = get_dataset_motion_loader(dataset_opt_path, 32, 'test', device=args.device)
+    eval_val_loader, _ = get_dataset_motion_loader(dataset_opt_path, 32, 'ml3d_test', device=args.device)
 
     print(len(eval_val_loader))
 
@@ -87,7 +124,7 @@ if __name__ == "__main__":
         top3 = []
         matching = []
         mae = []
-        repeat_time = 20
+        repeat_time = 1
         for i in range(repeat_time):
             best_fid, best_div, Rprecision, best_matching, l1_dist = \
                 eval_t2m.evaluation_vqvae_plus_mpjpe(eval_val_loader, net, i, eval_wrapper=eval_wrapper, num_joint=args.nb_joints)

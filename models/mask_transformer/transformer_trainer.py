@@ -130,6 +130,14 @@ class MaskTransformerTrainer:
         best_matching=100 
         best_acc = 0.
 
+        best_fid, best_div, best_top1, best_top2, best_top3, best_matching, writer = evaluation_mask_transformer(
+                    self.opt.save_root, eval_val_loader, self.t2m_transformer, self.vq_model, self.logger, epoch, best_fid=best_fid,
+                    best_div=best_div, best_top1=best_top1, best_top2=best_top2, best_top3=best_top3,
+                    best_matching=best_matching, eval_wrapper=eval_wrapper,
+                    plot_func=plot_eval, save_ckpt=True, save_anim=(epoch%self.opt.eval_every_e==0),
+                    res_model=self.res_model
+                )
+                
         while epoch < self.opt.max_epoch:
             self.t2m_transformer.train()
             self.vq_model.eval()
@@ -182,7 +190,7 @@ class MaskTransformerTrainer:
             #     self.save(pjoin(self.opt.model_dir, 'net_best_acc.tar'), epoch, it)
             #     best_acc = np.mean(val_acc)
 
-            if epoch%50 == 0 or epoch == self.opt.max_epoch:
+            if epoch%10 == 0 or epoch == self.opt.max_epoch:
                 best_fid, best_div, best_top1, best_top2, best_top3, best_matching, writer = evaluation_mask_transformer(
                     self.opt.save_root, eval_val_loader, self.t2m_transformer, self.vq_model, self.logger, epoch, best_fid=best_fid,
                     best_div=best_div, best_top1=best_top1, best_top2=best_top2, best_top3=best_top3,
@@ -359,7 +367,7 @@ class ResidualTransformerTrainer:
                 # self.save(pjoin(self.opt.model_dir, 'net_best_loss.tar'), epoch, it)
                 best_acc = np.mean(val_acc)
 
-            if epoch > 200:
+            if epoch%10 == 0:
                 best_fid, best_div, best_top1, best_top2, best_top3, best_matching, writer = evaluation_res_transformer(
                     self.opt.save_root, eval_val_loader, self.res_transformer, self.vq_model, self.logger, epoch, best_fid=best_fid,
                     best_div=best_div, best_top1=best_top1, best_top2=best_top2, best_top3=best_top3,

@@ -7,7 +7,7 @@ import numpy as np
 import torch
 from utils.motion_process import recover_from_ric
 import copy
-import plotly.graph_objects as go
+# import plotly.graph_objects as go
 import shutil
 import datetime
 import os

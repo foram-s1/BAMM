@@ -20,6 +20,7 @@ from utils.paramUtil import t2m_kinematic_chain, kit_kinematic_chain
 from data.t2m_dataset import Text2MotionDataset
 from motion_loaders.dataset_motion_loader import get_dataset_motion_loader
 from models.t2m_eval_wrapper import EvaluatorModelWrapper
+from ms_evaluators import load_evaluator
 
 
 def plot_t2m(data, save_dir, captions, m_lengths):
@@ -103,11 +104,11 @@ if __name__ == '__main__':
     os.makedirs(opt.log_dir, exist_ok=True)
 
     if opt.dataset_name == 't2m':
-        opt.data_root = './dataset/HumanML3D'
-        opt.motion_dir = pjoin(opt.data_root, 'new_joint_vecs')
+        opt.data_root = '/data/music2dance/dataset/aist_fd_ml3d_277/'
+        opt.motion_dir = pjoin(opt.data_root, 'Representation_272')
         opt.joints_num = 22
         opt.max_motion_len = 55
-        dim_pose = 263
+        dim_pose = 272
         radius = 4
         fps = 20
         kinematic_chain = t2m_kinematic_chain
@@ -127,7 +128,7 @@ if __name__ == '__main__':
     else:
         raise KeyError('Dataset Does Not Exist')
 
-    opt.text_dir = pjoin(opt.data_root, 'texts')
+    opt.text_dir = pjoin(opt.data_root, 'texts_272_h3d')
 
     vq_model, vq_opt = load_vq_model()
 
@@ -162,8 +163,8 @@ if __name__ == '__main__':
     mean = np.load(pjoin('./log/vq', opt.dataset_name, opt.vq_name, 'meta', 'mean.npy'))
     std = np.load(pjoin('./log/vq', opt.dataset_name, opt.vq_name, 'meta', 'std.npy'))
 
-    train_split_file = pjoin(opt.data_root, 'train.txt')
-    val_split_file = pjoin(opt.data_root, 'val.txt')
+    train_split_file = pjoin(opt.data_root, 'ml3d_train.txt')
+    val_split_file = pjoin(opt.data_root, 'ml3d_val.txt')
 
     train_dataset = Text2MotionDataset(opt, mean, std, train_split_file)
     val_dataset = Text2MotionDataset(opt, mean, std, val_split_file)
@@ -171,10 +172,11 @@ if __name__ == '__main__':
     train_loader = DataLoader(train_dataset, batch_size=opt.batch_size, num_workers=4, shuffle=True, drop_last=True)
     val_loader = DataLoader(val_dataset, batch_size=opt.batch_size, num_workers=4, shuffle=True, drop_last=True)
 
-    eval_val_loader, _ = get_dataset_motion_loader(dataset_opt_path, 32, 'val', device=opt.device)
+    eval_val_loader, _ = get_dataset_motion_loader(dataset_opt_path, 32, 'ml3d_test', device=opt.device)
 
-    wrapper_opt = get_opt(dataset_opt_path, torch.device('cuda'))
-    eval_wrapper = EvaluatorModelWrapper(wrapper_opt)
+    # wrapper_opt = get_opt(dataset_opt_path, torch.device('cuda'))
+    # eval_wrapper = EvaluatorModelWrapper(wrapper_opt)
+    eval_wrapper = load_evaluator(opt.device)
 
     
     # res_opt = get_opt('/home/epinyoan/git/momask-codes/checkpoints/t2m/tres_nlayer8_ld384_ff1024_rvq6ns_cdp0.2_sw/opt.txt', device=opt.device)

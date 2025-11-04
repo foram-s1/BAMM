@@ -62,7 +62,14 @@ class WordVectorizer(object):
         return len(self.word2vec)
 
     def __getitem__(self, item):
-        word, pos = item.split('/')
+        xs = item.split('/')
+        if len(xs) != 2:
+            word = 'unk'
+            pos = 'OTHER'
+            print("Item: ", item, xs)
+        else:
+            word = xs[0]
+            pos = xs[1]
         if word in self.word2vec:
             word_vec = self.word2vec[word]
             vip_pos = None
